@@ -29,7 +29,7 @@ async def search_command(client, message):
         return
 
     query = " ".join(message.command[1:])
-    msg = await message.reply(f"Searching for '{query}' across top 10 sources. This may take a moment...")
+    msg = await message.reply(f"Searching for '{query}' across all supported sources. This may take a moment...")
 
     results = search_all(query)
 
