@@ -1,5 +1,14 @@
-from scrapers import SCRAPERS
+import os
 import sys
+
+# Ensure imports work regardless of where script is called from
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
+from config import SCRAPERS
+import socket
+
+# Lower timeout for testing to not hang indefinitely
+socket.setdefaulttimeout(5)
 
 def test_all_scrapers():
     query = "leveling"
@@ -10,6 +19,10 @@ def test_all_scrapers():
 
     for scraper in SCRAPERS:
         name = getattr(scraper, 'name', scraper.__class__.__name__)
+        # Also enforce timeout on requests session
+        if hasattr(scraper, 'session'):
+            scraper.session.timeout = 5
+
         print(f"Testing: {name}...", end=" ", flush=True)
         try:
             results = scraper.search(query)
@@ -20,7 +33,8 @@ def test_all_scrapers():
                 print("FAILED (Returned non-list)")
                 broken.append(name)
         except Exception as e:
-            print(f"ERROR: {e}")
+            err = str(e).split('Caused by')[0][:50].strip()
+            print(f"ERROR: {err}")
             broken.append(name)
 
     print("\n--- Summary ---")

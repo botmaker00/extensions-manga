@@ -1,26 +1,24 @@
 import os
+import asyncio
 import uuid
 import re
 from pyrogram import Client, filters
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 
-from scrapers import search_all, get_scraper_by_url
+from config import search_all, get_scraper_by_url, SCRAPERS
 from pdf_generator import create_pdf
 
-# Initialize your bot with API_ID, API_HASH, and BOT_TOKEN.
-# They should ideally be fetched from environment variables.
 API_ID = os.environ.get("API_ID", "1234567")
 API_HASH = os.environ.get("API_HASH", "your_api_hash")
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "your_bot_token")
 
 app = Client("manga_bot", api_id=API_ID, api_hash=API_HASH, bot_token=BOT_TOKEN)
 
-# In-memory store for states (use a proper DB in production)
 user_data = {}
 
 @app.on_message(filters.command("start"))
 async def start_command(client, message):
-    await message.reply("Hello! I am a Manga/Manhwa Downloader Bot.\nUse `/search <manga name>` to find and download manga in PDF format.")
+    await message.reply(f"Hello! I am a Manga/Manhwa Downloader Bot.\nI support {len(SCRAPERS)} different sources including MangaDex.\nUse `/search <manga name>` to find and download manga in PDF format.")
 
 @app.on_message(filters.command("search"))
 async def search_command(client, message):
@@ -31,24 +29,24 @@ async def search_command(client, message):
     query = " ".join(message.command[1:])
     msg = await message.reply(f"Searching for '{query}' across all supported sources. This may take a moment...")
 
-    results = search_all(query)
+    # In production, this should ideally be run in an executor or properly awaited
+    # so it doesn't block the Pyrogram loop.
+    results = await asyncio.to_thread(search_all, query)
 
     if not results:
         await msg.edit("No results found.")
         return
 
-    # Store results to reference them by a short ID
     search_id = str(uuid.uuid4())[:8]
     user_data[search_id] = results
 
     buttons = []
-    # Display top 10 results max
-    for i, res in enumerate(results[:10]):
+    for i, res in enumerate(results[:15]): # Show up to 15 results
         btn_text = f"[{res['source']}] {res['title'][:30]}"
         buttons.append([InlineKeyboardButton(btn_text, callback_data=f"manga_{search_id}_{i}")])
 
     reply_markup = InlineKeyboardMarkup(buttons)
-    await msg.edit("Select a manga:", reply_markup=reply_markup)
+    await msg.edit(f"Found {len(results)} results. Select a manga:", reply_markup=reply_markup)
 
 @app.on_callback_query(filters.regex(r"^manga_"))
 async def on_manga_selected(client, callback_query: CallbackQuery):
@@ -85,7 +83,6 @@ async def on_manga_selected(client, callback_query: CallbackQuery):
     user_data[chapter_id] = {'chapters': chapters, 'scraper_url': url}
 
     buttons = []
-    # Show first 15 chapters (usually latest)
     for i, chap in enumerate(chapters[:15]):
         buttons.append([InlineKeyboardButton(chap['title'][:40], callback_data=f"chap_{chapter_id}_{i}")])
 
@@ -142,7 +139,6 @@ async def on_chapter_selected(client, callback_query: CallbackQuery):
         )
         await callback_query.message.delete()
 
-        # Clean up
         if os.path.exists(pdf_filename):
             os.remove(pdf_filename)
     else:
